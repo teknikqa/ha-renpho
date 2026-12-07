@@ -39,6 +39,7 @@ class FakeCloud:
         self.token = "token-1"
         self.records: list[dict] = []
         self.legacy_only = False  # serve records from the weight-only endpoint
+        self.ignores_page_num = False  # always serve the first page
         for path in (LOGIN, DEVICES, *MEASUREMENTS):
             mocker.post(BASE_URL + path, side_effect=self._handle)
 
@@ -80,7 +81,8 @@ class FakeCloud:
         assert query["userIds"] == [USER_ID]
         if self.legacy_only != (path == MEASUREMENTS[1]):
             return self._reply(method, url, [])
-        start = (query["pageNum"] - 1) * query["pageSize"]
+        page = 1 if self.ignores_page_num else query["pageNum"]
+        start = (page - 1) * query["pageSize"]
         return self._reply(method, url, self.records[start : start + query["pageSize"]])
 
 
