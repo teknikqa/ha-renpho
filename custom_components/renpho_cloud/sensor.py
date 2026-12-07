@@ -11,7 +11,7 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.const import PERCENTAGE, UnitOfMass, UnitOfTime
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -114,32 +114,52 @@ async def async_setup_entry(
     entry: RenphoConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Add the sensors for one Renpho account."""
-    async_add_entities(RenphoSensor(entry.runtime_data, desc) for desc in SENSORS)
+    """Add a device of sensors for the owner and each family member."""
+    coordinator = entry.runtime_data
+    known: set[str] = set()
+
+    @callback
+    def add_new_people() -> None:
+        new = [user_id for user_id in coordinator.data or {} if user_id not in known]
+        known.update(new)
+        async_add_entities(
+            RenphoSensor(coordinator, user_id, desc)
+            for user_id in new
+            for desc in SENSORS
+        )
+
+    add_new_people()
+    # A family member added in the app shows up at the next poll.
+    entry.async_on_unload(coordinator.async_add_listener(add_new_people))
 
 
 class RenphoSensor(CoordinatorEntity[RenphoCoordinator], SensorEntity):
-    """One field of the newest measurement."""
+    """One field of one person's newest measurement."""
 
     _attr_has_entity_name = True
 
     def __init__(
-        self, coordinator: RenphoCoordinator, description: SensorEntityDescription
+        self,
+        coordinator: RenphoCoordinator,
+        user_id: str,
+        description: SensorEntityDescription,
     ) -> None:
         super().__init__(coordinator)
         self.entity_description = description
+        self._user_id = user_id
         entry = coordinator.config_entry
-        self._attr_unique_id = f"{entry.unique_id}_{description.key}"
+        # The owner's user id is the entry's unique id, so their ids are unchanged.
+        self._attr_unique_id = f"{user_id}_{description.key}"
         self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, str(entry.unique_id))},
-            name=entry.title,
+            identifiers={(DOMAIN, user_id)},
+            name=coordinator.family.get(user_id, entry.title),
             manufacturer="Renpho",
             entry_type=DeviceEntryType.SERVICE,
         )
 
     @property
     def native_value(self) -> float | datetime | None:
-        record = self.coordinator.data
+        record = (self.coordinator.data or {}).get(self._user_id)
         if not record:
             return None
         if self.entity_description.key == MEASURED_AT:

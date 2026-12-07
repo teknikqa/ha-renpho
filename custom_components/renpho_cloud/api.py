@@ -16,6 +16,7 @@ import base64
 import json
 import os
 import sys
+from collections.abc import Iterable
 from typing import Any
 
 import aiohttp
@@ -25,6 +26,7 @@ from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 BASE_URL = "https://cloud.renpho.com/"
 LOGIN = "renpho-aggregation/user/login"
 DEVICES = "renpho-aggregation/device/count"
+FAMILY = "RenphoHealth/centerUser/queryFamilyMemberList"
 # Impedance scales answer on the first endpoint, weight-only scales on the second.
 MEASUREMENTS = (
     "RenphoHealth/scale/queryBodyCompositionMeasureData",
@@ -191,19 +193,33 @@ class RenphoClient:
         await self.login()
         return await self._post(path, payload)
 
-    async def _tables(self) -> set[str]:
-        """Names of the server-side tables holding this user's measurements."""
+    async def _call_empty(self, path: str) -> Any:
         try:
             # The app sends an encrypted empty body here; some servers want {}.
-            info = await self._call(DEVICES, b"")
+            return await self._call(path, b"")
         except RenphoAuthError:
             raise
         except RenphoError:
-            info = await self._call(DEVICES, {})
+            return await self._call(path, {})
+
+    async def _tables(self) -> set[str]:
+        """Names of the server-side tables holding the account's measurements."""
+        info = await self._call_empty(DEVICES)
         scales = info.get("scale") if isinstance(info, dict) else None
         return {s["tableName"] for s in scales or [] if s.get("tableName")}
 
-    async def _records(self, table: str) -> list[dict[str, Any]]:
+    async def family(self) -> dict[str, str]:
+        """The account's family members, owner excluded: user id -> name."""
+        members = await self._call_empty(FAMILY)
+        if not isinstance(members, list):
+            return {}
+        return {
+            str(m["id"]): str(m.get("accountName") or m["id"])
+            for m in members
+            if isinstance(m, dict) and m.get("id") is not None
+        }
+
+    async def _records(self, table: str, user_id: str) -> list[dict[str, Any]]:
         """All measurements in one table; the server may list oldest first."""
         for path in MEASUREMENTS:
             records: list[dict[str, Any]] = []
@@ -216,7 +232,8 @@ class RenphoClient:
                         {
                             "pageNum": page,
                             "pageSize": _PAGE_SIZE,
-                            "userIds": [self.user_id],
+                            # The server returns only the rows of the people named here.
+                            "userIds": [user_id],
                             "tableName": table,
                         },
                     )
@@ -232,14 +249,21 @@ class RenphoClient:
                 return records
         return []
 
-    async def latest_measurement(self) -> dict[str, Any] | None:
-        """Return the newest measurement across all scales, or None."""
-        # Some accounts list oldest first, so every page is read.
-        records: list[dict[str, Any]] = []
-        for table in await self._tables():
-            records += await self._records(table)
-        # max() rather than records[0]: tolerates a page ordered by sync time.
-        return max(records, key=timestamp, default=None)
+    async def latest_measurements(
+        self, family_ids: Iterable[str] = ()
+    ) -> dict[str, dict[str, Any] | None]:
+        """Newest measurement across all scales for the owner and each family id.
+
+        Keyed by user id; None for someone with no weigh-in yet.
+        """
+        tables = await self._tables()  # logs in, so user_id is set from here
+        latest: dict[str, dict[str, Any] | None] = {}
+        for user_id in [str(self.user_id), *family_ids]:
+            # Some accounts list oldest first, so every page is read.
+            records = [r for t in tables for r in await self._records(t, user_id)]
+            # max() rather than records[0]: tolerates a page ordered by sync time.
+            latest[user_id] = max(records, key=timestamp, default=None)
+        return latest
 
 
 async def _live_check() -> None:
@@ -247,7 +271,10 @@ async def _live_check() -> None:
         client = RenphoClient(
             session, os.environ["RENPHO_EMAIL"], os.environ["RENPHO_PASSWORD"]
         )
-        records = [r for t in await client._tables() for r in await client._records(t)]
+        family = await client.family()
+        print(f"family members: {len(family)}", file=sys.stderr)
+        tables = await client._tables()
+        records = [r for t in tables for r in await client._records(t, client.user_id)]
         stamps = [timestamp(r) for r in records]
         order = (
             "newest-first"

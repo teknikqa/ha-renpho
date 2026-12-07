@@ -13,6 +13,7 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import (
 from custom_components.renpho_cloud.api import (
     BASE_URL,
     DEVICES,
+    FAMILY,
     LOGIN,
     MEASUREMENTS,
     decrypt_bytes,
@@ -40,7 +41,10 @@ class FakeCloud:
         self.records: list[dict] = []
         self.legacy_only = False  # serve records from the weight-only endpoint
         self.ignores_page_num = False  # always serve the first page
-        for path in (LOGIN, DEVICES, *MEASUREMENTS):
+        self.family: list[dict] = []  # profiles, as queryFamilyMemberList sends them
+        self.member_records: dict[str, list[dict]] = {}  # family user id -> records
+        self.family_fails = False
+        for path in (LOGIN, DEVICES, FAMILY, *MEASUREMENTS):
             mocker.post(BASE_URL + path, side_effect=self._handle)
 
     def calls(self, path: str) -> int:
@@ -76,14 +80,20 @@ class FakeCloud:
                 return AiohttpClientMockResponse(method, url, status=500)
             return self._reply(method, url, {"scale": [{"tableName": TABLE}]})
 
+        if path == FAMILY:
+            if self.family_fails:
+                return self._reply(method, url, code=500, msg="server busy")
+            return self._reply(method, url, self.family or None)
+
         query = json.loads(raw)
         assert query["tableName"] == TABLE
-        assert query["userIds"] == [USER_ID]
+        [user_id] = query["userIds"]
+        records = self.records if user_id == USER_ID else self.member_records[user_id]
         if self.legacy_only != (path == MEASUREMENTS[1]):
             return self._reply(method, url, [])
         page = 1 if self.ignores_page_num else query["pageNum"]
         start = (page - 1) * query["pageSize"]
-        return self._reply(method, url, self.records[start : start + query["pageSize"]])
+        return self._reply(method, url, records[start : start + query["pageSize"]])
 
 
 @pytest.fixture

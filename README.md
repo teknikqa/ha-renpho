@@ -12,7 +12,8 @@ cloud and exposes it as Home Assistant sensors.
 
 ## What you get
 
-One device per Renpho account, with these sensors:
+One device for the account owner and one for each family member added in the
+Renpho Health app, each with these sensors:
 
 | Sensor | Unit |
 | --- | --- |
@@ -44,8 +45,8 @@ If your password changes, Home Assistant asks you to sign in again.
 
 ## Limits
 
-- Only the account owner's measurements. Family members on the same account
-  are not read yet.
+- A family member removed in the app keeps their device in Home Assistant.
+  Delete it by hand.
 - Email and password accounts only. Google and Apple sign-in are not supported.
 - Requires Home Assistant 2025.11 or newer.
 
