@@ -59,6 +59,14 @@ async def test_latest_measurement_pages_through_every_record(
     assert cloud.calls(MEASUREMENTS[1]) == 0
 
 
+async def test_stops_paging_when_the_server_repeats_a_page(client, cloud):
+    cloud.ignores_page_num = True
+    cloud.records = [{"timeStamp": t, "weight": 70} for t in range(120)]
+
+    assert await client.latest_measurement() == {"timeStamp": 49, "weight": 70}
+    assert cloud.calls(MEASUREMENTS[0]) == 2  # not _MAX_PAGES
+
+
 async def test_weight_only_scale_falls_back_to_legacy_endpoint(client, cloud):
     cloud.legacy_only = True
     cloud.records = [{"timeStamp": 5, "weight": 60}]

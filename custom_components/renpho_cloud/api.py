@@ -207,6 +207,7 @@ class RenphoClient:
         """All measurements in one table; the server may list oldest first."""
         for path in MEASUREMENTS:
             records: list[dict[str, Any]] = []
+            seen: set[str] = set()
             # shortcut: stops at 5,000 records, raise _MAX_PAGES if that is ever too few.
             for page in range(1, _MAX_PAGES + 1):
                 rows = _rows(
@@ -220,6 +221,10 @@ class RenphoClient:
                         },
                     )
                 )
+                keys = {json.dumps(row, sort_keys=True, default=str) for row in rows}
+                if keys <= seen:
+                    break  # the server ignored pageNum and sent a page it already sent
+                seen |= keys
                 records += rows
                 if len(rows) < _PAGE_SIZE:
                     break
