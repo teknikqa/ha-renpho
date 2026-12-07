@@ -1,4 +1,4 @@
-"""Diagnostics download: the newest raw record, with account details removed."""
+"""Diagnostics download: each person's newest raw record, account details removed."""
 
 from __future__ import annotations
 
@@ -11,7 +11,16 @@ from homeassistant.core import HomeAssistant
 from .coordinator import RenphoConfigEntry
 
 # shortcut: ids are redacted by key name; add any other identifying field seen in a record.
-_REDACT = {CONF_EMAIL, CONF_PASSWORD, "token", "user_id", "userId", "id", "uid"}
+_REDACT = {
+    CONF_EMAIL,
+    CONF_PASSWORD,
+    "token",
+    "user_id",
+    "userId",
+    "id",
+    "uid",
+    "bUserId",
+}
 
 
 async def async_get_config_entry_diagnostics(
@@ -21,5 +30,10 @@ async def async_get_config_entry_diagnostics(
     return {
         "entry": async_redact_data(dict(entry.data), _REDACT),
         "last_update_success": coordinator.last_update_success,
-        "latest_record": async_redact_data(coordinator.data or {}, _REDACT),
+        "family_members": len(coordinator.family),
+        # A list, not a dict: the keys would be user ids.
+        "latest_records": [
+            async_redact_data(record or {}, _REDACT)
+            for record in (coordinator.data or {}).values()
+        ],
     }

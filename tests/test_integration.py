@@ -200,6 +200,38 @@ async def test_diagnostics_hide_the_account(hass, cloud):
     entry = await _add_entry(hass)
 
     result = await async_get_config_entry_diagnostics(hass, entry)
-    assert result["latest_record"]["weight"] == RECORD["weight"]
+    assert result["latest_records"][0]["weight"] == RECORD["weight"]
     text = str(result)
     assert EMAIL not in text and PASSWORD not in text and USER_ID not in text
+
+
+async def test_family_members_get_their_own_device(hass, cloud):
+    cloud.records = [RECORD]
+    cloud.family = [{"id": 77, "accountName": "Sam"}]
+    cloud.member_records = {"77": [{"timeStamp": 1_700_000_100, "weight": 30.5}]}
+    entry = await _add_entry(hass)
+
+    assert hass.states.get("sensor.me_example_com_weight").state == "81.5"
+    assert hass.states.get("sensor.sam_weight").state == "30.5"
+
+    # A member added later in the app appears at the next poll.
+    cloud.family.append({"id": 78, "accountName": "Alex"})
+    cloud.member_records["78"] = [{"timeStamp": 1_700_000_200, "weight": 20}]
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.alex_weight").state == "20.0"
+
+
+async def test_failed_family_lookup_keeps_member_sensors(hass, cloud):
+    cloud.records = [RECORD]
+    cloud.family = [{"id": 77, "accountName": "Sam"}]
+    cloud.member_records = {"77": [{"timeStamp": 1_700_000_100, "weight": 30.5}]}
+    entry = await _add_entry(hass)
+
+    cloud.family_fails = True
+    cloud.member_records["77"].append({"timeStamp": 1_700_000_900, "weight": 31})
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+
+    assert entry.runtime_data.last_update_success
+    assert hass.states.get("sensor.sam_weight").state == "31.0"
