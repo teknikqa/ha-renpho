@@ -3,8 +3,10 @@
 Custom integration that reads your latest weigh-in from the Renpho Health
 cloud and exposes it as Home Assistant sensors.
 
-> **Unofficial.** Not affiliated with Renpho. It uses the same private API as
-> the Renpho Health mobile app, which can change without notice.
+> **Unofficial.** Not affiliated with or endorsed by Renpho. It uses the same
+> private API as the Renpho Health mobile app, which can change without notice.
+> Renpho and the Renpho logo are trademarks of their owner, used here only to
+> identify compatible products.
 >
 > **Status: early.** Sign-in and reading measurements are confirmed against
 > one live account and one scale. It has not yet run inside a real Home
