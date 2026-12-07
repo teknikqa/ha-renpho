@@ -37,4 +37,3 @@ jobs:
       - uses: hacs/action@main
         with:
           category: integration
-          ignore: brands # no icon yet
