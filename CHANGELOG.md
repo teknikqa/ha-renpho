@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.1.3](https://github.com/teknikqa/ha-renpho/compare/v0.1.2...v0.1.3) (2026-12-07)
+
+
+### Features
+
+* add a device of sensors for each family member ([#14](https://github.com/teknikqa/ha-renpho/issues/14)) ([413362d](https://github.com/teknikqa/ha-renpho/commit/413362d72acecc9e80399f0e37c5314d684c1fd5))
+* show the Renpho icon in Home Assistant ([b2271c4](https://github.com/teknikqa/ha-renpho/commit/b2271c47050675526b69798ab6d639188f719d97))
+
+
+### Bug Fixes
+
+* stop paging when the cloud sends the same page again ([cbd76c4](https://github.com/teknikqa/ha-renpho/commit/cbd76c4fbfeafebd9e5b43ffac6c0cd327bd1ee1))
+* use an original icon instead of Renpho's logo ([a69ad08](https://github.com/teknikqa/ha-renpho/commit/a69ad08760c725a8a6f7a51de187a69b6ea71264))
+
 ## [0.1.2](https://github.com/teknikqa/ha-renpho/compare/v0.1.1...v0.1.2) (2026-11-16)
 
 
